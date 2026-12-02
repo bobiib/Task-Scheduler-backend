@@ -5,6 +5,7 @@ const {
     validationError,
     parseId,
     validateDate,
+    validateTime,
     parseTaskInput
 } = require("../utils/taskValidation");
 const {
@@ -81,7 +82,7 @@ async function loadRecurrences(connection, taskId = null) {
         `SELECT
             tr.task_id,
             TIME_FORMAT(t.default_due_time, '%H:%i:%s') AS due_time,
-            (SELECT DATE_FORMAT(MAX(due_date), '%Y-%m-%d')
+            (SELECT DATE_FORMAT(MAX(COALESCE(original_due_date, due_date)), '%Y-%m-%d')
              FROM task_instances WHERE task_id = tr.task_id) AS last_date,
             tr.repeat_type,
             DATE_FORMAT(tr.start_date, '%Y-%m-%d') AS start_date,
@@ -126,8 +127,12 @@ async function generateInstances(connection = pool, taskId = null, from = null) 
 
         for (const date of getOccurrences(rule, start, until)) {
             await connection.query(
-                "INSERT IGNORE INTO task_instances (task_id, due_date, due_time) VALUES (?, ?, ?)",
-                [id, date, dueTime]
+                `INSERT IGNORE INTO task_instances (task_id, due_date, due_time)
+                 SELECT ?, ?, ? FROM DUAL
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM task_instances WHERE task_id = ? AND original_due_date = ?
+                 )`,
+                [id, date, dueTime, id, date]
             );
         }
     }
@@ -136,7 +141,7 @@ async function generateInstances(connection = pool, taskId = null, from = null) 
 // Open future instances follow the old rule, so they are rebuilt from the new one.
 async function replaceOpenInstances(connection, taskId, rule, task) {
     await connection.query(
-        "DELETE FROM task_instances WHERE task_id = ? AND status = 'open' AND due_date >= CURDATE()",
+        "DELETE FROM task_instances WHERE task_id = ? AND status = 'open' AND original_due_date IS NULL AND due_date >= CURDATE()",
         [taskId]
     );
 
@@ -435,11 +440,66 @@ async function updateTaskInstanceStatus(id, body) {
     return cards[0];
 }
 
+async function updateTaskInstanceDeadline(id, body) {
+    const instanceId = parseId(id, "instanceId");
+    const dueDate = validateDate(body?.dueDate);
+    const dueTime = validateTime(body?.dueTime);
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [instance] = await connection.query(
+            `SELECT ti.task_id, ti.status,
+                    DATE_FORMAT(ti.due_date, '%Y-%m-%d') AS dueDate,
+                    TIME_FORMAT(ti.due_time, '%H:%i:%s') AS dueTime,
+                    DATE_FORMAT(COALESCE(ti.original_due_date, ti.due_date), '%Y-%m-%d') AS originalDate
+             FROM task_instances ti
+             JOIN tasks t ON t.id = ti.task_id AND t.is_active = TRUE
+             WHERE ti.id = ? FOR UPDATE`,
+            [instanceId]
+        );
+        if (!instance) throw new HttpError(404, "TASK_INSTANCE_NOT_FOUND", "Task instance not found.");
+        if (instance.status !== "open") {
+            throw new HttpError(409, "TASK_INSTANCE_COMPLETED", "Reopen this instance before rescheduling it.");
+        }
+
+        const previous = { dueDate: instance.dueDate, dueTime: instance.dueTime };
+        if (dueDate !== previous.dueDate || dueTime !== previous.dueTime) {
+            const [recurrence] = await loadRecurrences(connection, instance.task_id);
+            // A move must not take the date and time of a scheduled occurrence outside the generation window.
+            if (recurrence && dueDate !== instance.originalDate && dueTime === recurrence.dueTime
+                && getOccurrences(recurrence.rule, dueDate, dueDate).includes(dueDate)) {
+                throw new HttpError(409, "RECURRENCE_SLOT_TAKEN", "Another occurrence is scheduled for that date and time.");
+            }
+
+            await connection.query(
+                `UPDATE task_instances
+                 SET original_due_date = ?, due_date = ?, due_time = ?
+                 WHERE id = ?`,
+                [recurrence ? instance.originalDate : null, dueDate, dueTime, instanceId]
+            );
+            // The planner recreates pending mail at the new time. Preserve sent and failed deliveries.
+            await connection.query(
+                "DELETE FROM reminder_deliveries WHERE task_instance_id = ? AND status = 'pending'",
+                [instanceId]
+            );
+        }
+
+        await connection.commit();
+        return { instanceId, dueDate, dueTime, previous };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
 module.exports = {
     listTasks,
     getTask,
     createTask,
     updateTask,
     deleteTask,
-    updateTaskInstanceStatus
+    updateTaskInstanceStatus,
+    updateTaskInstanceDeadline
 };

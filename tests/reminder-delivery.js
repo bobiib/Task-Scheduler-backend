@@ -99,7 +99,8 @@ test("plans and sends reminders once and records rejected mail", async t => {
     });
 
     pool = require("../config/db");
-    const { createTask } = require("../services/taskService");
+    const { createTask, getTask, updateTaskInstanceDeadline } = require("../services/taskService");
+    const { addDays, today } = require("../utils/recurrence");
     const { createReminder } = require("../models/reminderModel");
     const { runReminders } = require("../services/reminderScheduler");
     const [due] = await connection.query(
@@ -157,4 +158,45 @@ test("plans and sends reminders once and records rejected mail", async t => {
     assert.equal(messages.length, 1);
     assert.equal(messages[0].recipient, accepted);
     assert.match(messages[0].text, /^Subject: .*accepted@example\.test/m);
+
+    const [creator] = await connection.query("SELECT id FROM users WHERE email = ?", [accepted]);
+    const firstDay = addDays(today(), 1);
+    const recurring = await createTask({
+        title: "Recurring reschedule test",
+        createdByUserId: creator.id,
+        assignedUserId: creator.id,
+        dueDate: firstDay,
+        dueTime: "14:15:24",
+        recurrence: { type: "daily", startDate: firstDay }
+    });
+    const original = await getTask(recurring.id);
+    const moved = original.instances[1];
+    assert.ok(moved && original.instances.length > 2);
+    await createReminder(recurring.id, 30, "minutes", true);
+    await runReminders();
+
+    const nextDate = addDays(today(), 45);
+    await assert.rejects(
+        updateTaskInstanceDeadline(moved.id, { dueDate: nextDate, dueTime: "14:15:24" }),
+        error => error.status === 409
+    );
+    const result = await updateTaskInstanceDeadline(moved.id, { dueDate: nextDate, dueTime: "15:30" });
+    assert.deepEqual(result.previous, { dueDate: moved.dueDate, dueTime: "14:15:24" });
+    const current = await getTask(recurring.id);
+    assert.equal(current.instances.find(instance => instance.id === moved.id).dueDate, nextDate);
+    assert.deepEqual(current.instances.filter(instance => instance.id !== moved.id),
+        original.instances.filter(instance => instance.id !== moved.id));
+
+    await runReminders();
+    const [rescheduled] = await connection.query(
+        `SELECT DATE_FORMAT(scheduled_for, '%Y-%m-%d %H:%i:%s') AS scheduledFor
+         FROM reminder_deliveries WHERE task_instance_id = ? AND status = 'pending'`,
+        [moved.id]
+    );
+    assert.equal(rescheduled.scheduledFor, `${nextDate} 15:00:00`);
+
+    await updateTaskInstanceDeadline(moved.id, result.previous);
+    assert.deepEqual((await getTask(recurring.id)).instances, original.instances);
+    assert.equal(messages.length, 1);
+
 });

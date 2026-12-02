@@ -275,6 +275,9 @@ BEGIN
 END//
 DELIMITER ;
 
+ALTER TABLE task_instances
+    ADD COLUMN IF NOT EXISTS original_due_date DATE NULL;
+
 CREATE OR REPLACE VIEW task_instance_overview AS
 SELECT
     ti.id AS task_instance_id,

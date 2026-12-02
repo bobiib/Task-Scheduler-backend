@@ -104,6 +104,11 @@ Für Issue #25 ist deshalb keine zusätzliche Schemaänderung oder Migration nö
 Die Seed-Daten enthalten zwei geplante Beispielzustellungen für die Backup-Termine,
 jeweils 30 Minuten vorher. Beim erneuten Import bleiben vorhandene Zustellstatus erhalten.
 
+### Bestehende lokale Datenbank aktualisieren
+
+Führe einmal `database/add-instance-rescheduling.sql` im bestehenden Schema aus.
+Bei einer neuen Datenbank ist die Änderung bereits in `database/schema.sql` enthalten.
+
 ## 5. Entwicklungsdaten importieren
 
 Für eine lokale Entwicklungsumgebung kann anschließend `database/seed.sql`

@@ -62,6 +62,7 @@ API keeps the array so that the database's many-to-many relation is preserved.
 | `POST` | `/tasks` | Create a task and its first instance |
 | `PATCH` | `/tasks/:id` | Update task master data |
 | `DELETE` | `/tasks/:id` | Deactivate a task (`is_active = false`) |
+| `PATCH` | `/task-instances/:instanceId/deadline` | Change the date and time of one open instance |
 | `PATCH` | `/task-instances/:instanceId/status` | Complete or reopen exactly one task instance |
 
 Minimal create-task body:
@@ -265,3 +266,11 @@ token.
 - `404` when a requested record does not exist
 - `409` for unique or relationship conflicts
 - `500` for unexpected server errors
+
+
+### Reschedule an open instance
+
+`PATCH /api/task-instances/:instanceId/deadline` accepts `{ "dueDate": "2026-12-10", "dueTime": "14:30" }`.
+The response data includes `instanceId`, `dueDate`, `dueTime`, and `previous` (the same date/time fields before the move).
+Other occurrences and the recurrence rule remain intact. The reminder scheduler replans pending deliveries for the moved instance.
+A completed instance or a clash with another occurrence returns HTTP 409.

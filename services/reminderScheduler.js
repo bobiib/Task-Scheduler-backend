@@ -46,6 +46,12 @@ async function sendDueDeliveries() {
     );
 
     for (const delivery of deliveries) {
+        // A reschedule may have removed this pending delivery after the batch was selected.
+        const [pending] = await pool.query(
+            "SELECT id FROM reminder_deliveries WHERE id = ? AND status = 'pending' AND scheduled_for <= NOW()",
+            [delivery.id]
+        );
+        if (!pending) continue;
         try {
             await sendReminderEmail(delivery.email, delivery);
             await pool.query(

@@ -164,5 +164,6 @@ module.exports = {
     validationError,
     parseId,
     validateDate,
+    validateTime,
     parseTaskInput
 };
