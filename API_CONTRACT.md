@@ -20,6 +20,8 @@ Other general codes: `INVALID_JSON` (400), `ROUTE_NOT_FOUND` (404),
 record missing) and `INTERNAL_ERROR` (500). Unexpected errors are logged on the
 server without request data.
 
+Request bodies must be JSON objects up to 100 kB, otherwise the API returns `400` or `413`.
+
 ## Task card representation
 
 `GET /api/tasks` returns task instances because recurring tasks must be
@@ -200,6 +202,7 @@ See "E-Mail-Versand" in the README.
 
 Label responses contain numeric `id`, `name`, `color` and `taskCount` (number of
 active tasks using the label). A label still linked to a task cannot be deleted.
+`color` may only contain letters, numbers, `#` and `-`.
 
 ## Users
 
@@ -251,7 +254,7 @@ For these reference endpoints, successful reads, creates and updates also use
 Register (`201`) and login (`200`) return
 `{ "data": { "token": "...", "user": { ... } } }`. The user contains `id`,
 `name`, `email` and `initials`; initials are derived from the name. `password`
-needs at least 8 characters. An already registered email returns `409`.
+needs 8 to 72 characters. An already registered email returns `409`.
 
 Send the token as `Authorization: Bearer <token>`. It expires after
 `JWT_EXPIRES_IN` (default `8h`). Wrong credentials, inactive users and missing
