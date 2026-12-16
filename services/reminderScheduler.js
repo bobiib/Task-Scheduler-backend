@@ -4,6 +4,14 @@ const { sendReminderEmail } = require("./emailService");
 const INTERVAL_MS = 60 * 1000;
 let running = false;
 
+async function removePendingDeliveriesForCompletedInstances() {
+    await pool.query(
+        `DELETE d FROM reminder_deliveries d
+         JOIN task_instances ti ON ti.id = d.task_instance_id
+         WHERE d.status = 'pending' AND ti.status = 'completed'`
+    );
+}
+
 // Creates a pending delivery for every open future instance, active reminder and
 // recipient. The unique key uq_delivery prevents duplicates.
 async function planDeliveries() {
@@ -42,6 +50,7 @@ async function sendDueDeliveries() {
          JOIN tasks t ON t.id = d.task_id
          JOIN task_instances ti ON ti.id = d.task_instance_id
          WHERE d.status = 'pending' AND d.scheduled_for <= NOW()
+           AND ti.status = 'open'
          ORDER BY d.scheduled_for`
     );
 
@@ -70,6 +79,7 @@ async function runReminders() {
 
     running = true;
     try {
+        await removePendingDeliveriesForCompletedInstances();
         await planDeliveries();
         const count = await sendDueDeliveries();
         if (count > 0) {

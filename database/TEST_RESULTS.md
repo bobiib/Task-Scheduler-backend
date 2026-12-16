@@ -99,3 +99,27 @@ Geprüft mit einer separaten MariaDB 11.8:
 
 Die Erinnerungstabellen waren bereits vorhanden. Für dieses Issue war keine
 zusätzliche Schemaänderung oder Migration nötig.
+
+## Issue #56 – Datenbank mit der gesamten Anwendung (16.12.2026)
+
+Geprüft mit dem Frontend-Stand `6b71e47` in Chrome, dem Backend-Stand
+`0ff1a14` mit der unten beschriebenen Korrektur, einer separaten MariaDB 12.3
+mit frisch importiertem Schema und einem lokalen SMTP-Empfänger.
+
+| Ablauf | Ergebnis im Browser und in MariaDB |
+| --- | --- |
+| Registrierung, Login und Logout | Zwei Konten angelegt. Eine doppelte Registrierung und ein falsches Passwort wurden abgewiesen. MariaDB enthielt je eine Zeile pro Konto und die gespeicherten bcrypt-Hashes entsprachen den Testpasswörtern. |
+| Team und Rollen | Der Ersteller war Admin. Ein zweites Mitglied wurde hinzugefügt, zum Admin befördert und zurückgestuft. Die zwei Mitgliedschaften und ihre Rollen blieben nach dem Neuladen erhalten. |
+| Wiederkehrender Team-Task | Eine tägliche Regel mit Enddatum erzeugte drei Termine. Wiederholte parallele Leseanfragen erzeugten keine zusätzlichen Instanzen. Der erste Termin erhielt beim Abschliessen einen Zeitstempel, die beiden anderen blieben offen. |
+| Erinnerung für beide Teammitglieder | Eine aktive Regel erzeugte pro offenem Termin und Teammitglied eine Zustellung mit 30 Minuten Vorlauf. Ein zweiter Versuch, dieselbe Erinnerungsregel zu speichern, wurde abgewiesen. Zwei fällige Nachrichten wurden vom lokalen SMTP-Empfänger angenommen und als gesendet gespeichert. Beim nächsten Scheduler-Lauf entstanden weder zusätzliche Zustellungen noch zusätzliche E-Mails. Der Link öffnete nach dem Login die zugehörige Aufgabe. |
+| Bereits eingeplante Erinnerung für einen erledigten Termin | Vor der Korrektur wurden zwei fällige Erinnerungen für einen inzwischen erledigten Termin verschickt. Nach der Korrektur entfernte der Scheduler die beiden ausstehenden Zustellungen und behielt die zuvor gesendeten Einträge. |
+
+Für die Versandprüfung wurden im Test nur die vorgesehenen Zustellzeitpunkte
+in MariaDB auf fällig gesetzt. Ein Neustart des Backends löste den regulären
+Scheduler-Lauf aus. Der lokale SMTP-Empfänger speicherte die Nachrichten zur
+Prüfung. Der Test lief mit eigens erstellten Testkonten und Testdaten.
+
+Weitere Prüfungen bestanden. Der Frontend-Build schloss die Typprüfung ein.
+`npm run test:db` meldete 84 bestandene Prüfungen. `npm run test:reminders`
+prüfte erfolgreiche und abgelehnte SMTP-Zustellungen sowie den Fall mit einer
+bereits geplanten Erinnerung für einen erledigten Termin.
