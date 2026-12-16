@@ -32,7 +32,13 @@ function limit(max) {
 app.set("trust proxy", 1);
 app.use(helmet());
 app.use(cors({ origin: corsOrigins }));
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
+app.use((req, res, next) => {
+    if (Array.isArray(req.body)) {
+        return next(new HttpError(400, "VALIDATION_ERROR", "The request body must be a JSON object."));
+    }
+    next();
+});
 app.use("/api", limit(300));
 app.use(["/api/auth/login", "/api/auth/register"], limit(10));
 app.use("/api/auth", authRoutes);
