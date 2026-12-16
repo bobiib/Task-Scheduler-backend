@@ -17,6 +17,8 @@ function errorHandler(error, req, res, next) {
 
     if (error instanceof SyntaxError && error.status === 400 && error.body !== undefined) {
         error = new HttpError(400, "INVALID_JSON", "The request body contains invalid JSON.");
+    } else if (error.type === "entity.too.large") {
+        error = new HttpError(413, "PAYLOAD_TOO_LARGE", "The request body is too large.");
     } else if (DB_ERRORS[error.code]) {
         error = new HttpError(...DB_ERRORS[error.code]);
     } else if (!(error instanceof HttpError)) {

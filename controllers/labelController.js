@@ -1,6 +1,6 @@
 const labels = require("../models/labelModel");
 const HttpError = require("../utils/httpError");
-const { positiveId, requiredText } = require("../utils/referenceValidation");
+const { positiveId, requiredText, labelColor } = require("../utils/referenceValidation");
 
 async function getLabels(req, res) {
     res.json({ data: await labels.getAllLabels() });
@@ -14,7 +14,7 @@ async function getLabel(req, res) {
 
 async function postLabel(req, res) {
     const name = requiredText(req.body?.name, "name", 100);
-    const color = requiredText(req.body?.color, "color", 50);
+    const color = labelColor(req.body?.color);
     res.status(201).json({ data: await labels.createLabel(name, color) });
 }
 
@@ -26,7 +26,7 @@ async function patchLabel(req, res) {
         throw new HttpError(400, "VALIDATION_ERROR", "Provide name or color.");
     }
     const name = req.body.name === undefined ? current.name : requiredText(req.body.name, "name", 100);
-    const color = req.body.color === undefined ? current.color : requiredText(req.body.color, "color", 50);
+    const color = req.body.color === undefined ? current.color : labelColor(req.body.color);
     res.json({ data: await labels.updateLabel(id, name, color) });
 }
 

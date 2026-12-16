@@ -25,8 +25,8 @@ async function register(req, res) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         throw new HttpError(400, "VALIDATION_ERROR", "email must be a valid email address.");
     }
-    if (typeof password !== "string" || password.length < 8) {
-        throw new HttpError(400, "VALIDATION_ERROR", "password must contain at least 8 characters.");
+    if (typeof password !== "string" || password.length < 8 || password.length > 72) {
+        throw new HttpError(400, "VALIDATION_ERROR", "password must contain 8 to 72 characters.");
     }
 
     const existing = await pool.query("SELECT id FROM users WHERE email = ?", [email]);
@@ -43,12 +43,15 @@ async function register(req, res) {
 
 async function login(req, res) {
     const { email, password } = req.body || {};
+    if (typeof email !== "string" || typeof password !== "string") {
+        throw new HttpError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+    }
     const rows = await pool.query(
         `SELECT ${USER_FIELDS}, password_hash FROM users WHERE email = ? AND is_active = TRUE`,
-        [String(email || "").trim()]
+        [email.trim()]
     );
     const user = rows[0];
-    if (!user?.password_hash || !await bcrypt.compare(String(password || ""), user.password_hash)) {
+    if (!user?.password_hash || !await bcrypt.compare(password, user.password_hash)) {
         throw new HttpError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
     }
 

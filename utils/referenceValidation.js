@@ -15,6 +15,14 @@ function requiredText(value, field, maxLength) {
     return value.trim();
 }
 
+function labelColor(value) {
+    const color = requiredText(value, "color", 50);
+    if (!/^[#\w-]+$/.test(color)) {
+        throw new HttpError(400, "VALIDATION_ERROR", "color may only contain letters, numbers, # and -.");
+    }
+    return color;
+}
+
 function memberIds(value, field = "memberIds") {
     if (!Array.isArray(value)) {
         throw new HttpError(400, "VALIDATION_ERROR", `${field} must be an array.`);
@@ -22,4 +30,4 @@ function memberIds(value, field = "memberIds") {
     return [...new Set(value.map((id) => positiveId(id, `${field} entry`)))];
 }
 
-module.exports = { positiveId, requiredText, memberIds };
+module.exports = { positiveId, requiredText, labelColor, memberIds };
