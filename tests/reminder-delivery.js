@@ -10,6 +10,7 @@ const { test } = require("node:test");
 const mariadb = require("mariadb");
 
 const accepted = "accepted@example.test";
+const completed = "completed@example.test";
 const rejected = "rejected@example.test";
 
 function createSmtpReceiver(messages, attempts) {
@@ -48,7 +49,7 @@ function createSmtpReceiver(messages, attempts) {
     });
 }
 
-test("plans and sends reminders once and records rejected mail", async t => {
+test("plans and sends reminders once, skips completed instances and records rejected mail", async t => {
     const database = "task_scheduler_reminder_test_" + randomBytes(6).toString("hex");
     const schema = await readFile(path.join(__dirname, "../database/schema.sql"), "utf8");
     const separator = schema.indexOf("USE task_scheduler;");
@@ -99,7 +100,7 @@ test("plans and sends reminders once and records rejected mail", async t => {
     });
 
     pool = require("../config/db");
-    const { createTask } = require("../services/taskService");
+    const { createTask, updateTaskInstanceStatus } = require("../services/taskService");
     const { createReminder } = require("../models/reminderModel");
     const { runReminders } = require("../services/reminderScheduler");
     const [due] = await connection.query(
@@ -107,17 +108,18 @@ test("plans and sends reminders once and records rejected mail", async t => {
                 TIME_FORMAT(NOW() + INTERVAL 2 HOUR, '%H:%i:00') AS dueTime`
     );
 
-    for (const email of [accepted, rejected]) {
+    let completedInstanceId;
+    for (const email of [accepted, completed, rejected]) {
         const user = await connection.query(
             "INSERT INTO users (name, email, initials) VALUES (?, ?, 'RT')", [email, email]);
         const userId = Number(user.insertId);
         const task = await createTask({
             title: "Reminder for " + email,
-            createdByUserId: userId,
             assignedUserId: userId,
             ...due
-        });
+        }, userId);
         await createReminder(task.id, 30, "minutes", true);
+        if (email === completed) completedInstanceId = task.instanceId;
     }
 
     async function deliveries() {
@@ -136,10 +138,12 @@ test("plans and sends reminders once and records rejected mail", async t => {
     const planned = await deliveries();
     assert.deepEqual(planned.map(row => [row.email, row.status, Number(row.minutesBeforeDue)]), [
         [accepted, "pending", 30],
+        [completed, "pending", 30],
         [rejected, "pending", 30]
     ]);
     assert.equal(attempts.length, 0);
 
+    await updateTaskInstanceStatus(completedInstanceId, { completed: true });
     await connection.query("UPDATE reminder_deliveries SET scheduled_for = NOW() - INTERVAL 1 SECOND");
     await Promise.all([runReminders(), runReminders()]);
     await runReminders();
