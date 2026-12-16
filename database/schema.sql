@@ -158,7 +158,6 @@ CREATE TABLE IF NOT EXISTS task_instances (
     CHECK (due_time BETWEEN '00:00:00' AND '23:59:59'),
 
     INDEX idx_instances_task (task_id),
-    INDEX idx_instances_due_date (due_date),
     INDEX idx_instances_status (status),
     INDEX idx_instances_status_due (status, due_date, due_time)
 );
@@ -206,6 +205,14 @@ CREATE TABLE IF NOT EXISTS reminder_deliveries (
     INDEX idx_reminder_delivery_queue (status, scheduled_for),
     INDEX idx_reminder_recipient (recipient_user_id)
 );
+
+-- Apply query indexes to new and existing databases.
+ALTER TABLE task_instances
+    ADD INDEX IF NOT EXISTS idx_instances_due_date_time (due_date, due_time),
+    DROP INDEX IF EXISTS idx_instances_due_date;
+
+ALTER TABLE task_reminders
+    ADD INDEX IF NOT EXISTS idx_reminders_task_active (task_id, is_active);
 
 -- Apply these checks to new and existing databases.
 ALTER TABLE users

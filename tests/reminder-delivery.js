@@ -113,10 +113,9 @@ test("plans and sends reminders once and records rejected mail", async t => {
         const userId = Number(user.insertId);
         const task = await createTask({
             title: "Reminder for " + email,
-            createdByUserId: userId,
             assignedUserId: userId,
             ...due
-        });
+        }, userId);
         await createReminder(task.id, 30, "minutes", true);
     }
 
