@@ -24,7 +24,7 @@ async function planDeliveries() {
          LEFT JOIN team_users tu ON tu.team_id = t.assigned_team_id
          JOIN users u ON u.id = COALESCE(t.assigned_user_id, tu.user_id) AND u.is_active = TRUE
          WHERE ti.status = 'open'
-           AND TIMESTAMP(ti.due_date, ti.due_time) > NOW()`
+           AND (ti.due_date > CURDATE() OR (ti.due_date = CURDATE() AND ti.due_time > CURTIME()))`
     );
 }
 

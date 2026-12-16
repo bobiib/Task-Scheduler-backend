@@ -194,7 +194,9 @@ async function getTaskRow(connection, taskId) {
 const STATUS_FILTERS = {
     open: "ti.status = 'open'",
     completed: "ti.status = 'completed'",
-    overdue: "ti.status = 'open' AND TIMESTAMP(ti.due_date, ti.due_time) < NOW()"
+    overdue: `ti.status = 'open' AND (
+        ti.due_date < CURDATE() OR (ti.due_date = CURDATE() AND ti.due_time < CURTIME())
+    )`
 };
 
 // Turns the query parameters of GET /tasks into SQL conditions for findTaskCards.
