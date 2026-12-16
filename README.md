@@ -185,6 +185,9 @@ Es legt eigene Testdaten innerhalb einer Transaktion an und verwirft alle
 Teständerungen anschliessend mit ROLLBACK. Den Testnachweis findest du in
 `database/TEST_RESULTS.md`.
 
+Mit laufendem Server (`npm run dev`) testet `npm run test:api` alle API-Endpunkte
+und löscht die eigenen Testdaten danach wieder.
+
 ## 9. E-Mail-Versand
 
 Erinnerungen werden über SMTP verschickt. Dafür in `.env` eintragen:

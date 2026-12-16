@@ -7,7 +7,8 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "test:db": "node tests/database-relations.js",
-    "test:reminders": "node tests/reminder-delivery.js"
+    "test:reminders": "node tests/reminder-delivery.js",
+    "test:api": "node tests/api-endpoints.js"
   },
   "repository": {
     "type": "git",
